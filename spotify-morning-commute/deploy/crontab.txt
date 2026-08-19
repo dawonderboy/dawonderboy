@@ -1,0 +1,7 @@
+# Linux cron line: weekdays at 7:45am local time.
+# Edit the two paths and the client ID, then load with the one-liner below.
+
+45 7 * * 1-5 cd /path/to/spotify-morning-commute && SPOTIFY_CLIENT_ID=your_client_id /usr/bin/python3 -m spotify_commute >> /home/you/.spotify-commute/cron.log 2>&1
+
+# One-liner to install (appends to your existing crontab, doesn't clobber it):
+# (crontab -l 2>/dev/null; echo "45 7 * * 1-5 cd /path/to/spotify-morning-commute && SPOTIFY_CLIENT_ID=your_client_id /usr/bin/python3 -m spotify_commute >> $HOME/.spotify-commute/cron.log 2>&1") | crontab -

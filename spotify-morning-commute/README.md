@@ -1,0 +1,132 @@
+# spotify-morning-commute
+
+Queues your commute audio on Spotify: latest "NPR News Now" episode, then
+the latest episode of your weekday's second show (Mon/Wed/Fri: "What A Day",
+Tue/Thu: "Marketplace"), then starts a music playlist as the follow-on
+context. Exits quietly on weekends.
+
+Show IDs are never hardcoded — they're resolved at runtime via `/search`
+and confirmed via `/shows/{id}/episodes`.
+
+## 1. Spotify developer dashboard setup
+
+1. Go to https://developer.spotify.com/dashboard and log in.
+2. Click **Create app**.
+   - App name / description: anything (e.g. "Morning Commute CLI").
+   - Redirect URI: `http://127.0.0.1:8888/callback` — must match exactly,
+     including the port. If you change `SPOTIFY_REDIRECT_URI` later, update
+     it here too.
+   - APIs used: check **Web API**.
+3. Save, then open the app's **Settings** and copy the **Client ID**.
+   This flow uses Authorization Code + PKCE, so there's no client secret to
+   manage — never generate or paste one into this project.
+4. Your Spotify account needs **Premium** — playback/queue control (steps 3
+   and 4 of what this tool does) requires it. Free accounts can still search
+   and browse but will get `403 PREMIUM_REQUIRED`.
+
+## 2. Install
+
+```bash
+cd spotify-morning-commute
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+export SPOTIFY_CLIENT_ID=your_client_id_from_the_dashboard
+```
+
+## 3. First run (one-time browser consent)
+
+```bash
+python3 -m spotify_commute --dry-run
+```
+
+This opens your browser once to approve the three scopes
+(`user-modify-playback-state`, `user-read-playback-state`,
+`user-read-playback-position`) against the localhost redirect. After you
+approve, the refresh token is saved to `~/.spotify-commute/token.json`
+(outside the repo, mode `0600`) and future runs are silent — a 401 triggers
+a silent refresh-and-retry, so you won't see the browser again unless you
+revoke access or delete that file.
+
+## Usage
+
+```bash
+python3 -m spotify_commute               # queue + play, for real
+python3 -m spotify_commute --dry-run     # resolve episodes, print the plan, queue nothing
+python3 -m spotify_commute --show-devices  # list Spotify Connect devices and their IDs
+```
+
+Every URI actually queued is appended to `~/.spotify-commute/queue_log.jsonl`
+(one JSON object per line: timestamp, uri, name). There's no Spotify API to
+read or clear the queue, so this log is the only record — check it if you
+want to confirm what went out.
+
+## Errors you'll actually hit
+
+- **`403 PREMIUM_REQUIRED`** — printed as: *"Spotify Premium is required for
+  queueing/playback control on this account."* No stack trace. Nothing to
+  do here except have Premium on the account tied to `SPOTIFY_CLIENT_ID`'s
+  login.
+- **`404 NO_ACTIVE_DEVICE`** — printed as: *"No active Spotify device. Open
+  Spotify on your phone (or any device) so it registers as active, then run
+  this again."* Spotify Connect needs a device that's already playing or
+  recently active; a cold app on a locked phone often isn't enough. Open
+  the app, let it show something (even paused), then re-run. Use
+  `--show-devices` to see what Spotify currently sees.
+
+Everything else (network errors, unresolvable show names, empty episode
+lists) surfaces as a plain `Spotify API error: ...` message and a non-zero
+exit code.
+
+## Scheduling
+
+The script itself checks the weekday and exits immediately (exit 0, no
+queueing) on Saturday/Sunday, so it's safe to schedule daily — the
+weekday restriction in the plist/cron below is just to avoid a needless
+wakeup.
+
+### macOS (launchd)
+
+1. Edit `deploy/com.robinletim.spotify-commute.plist`: set
+   `WorkingDirectory` to your checkout path and `SPOTIFY_CLIENT_ID` to your
+   real client ID.
+2. Copy it and load it:
+
+   ```bash
+   cp deploy/com.robinletim.spotify-commute.plist ~/Library/LaunchAgents/
+   launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.robinletim.spotify-commute.plist
+   ```
+
+   (Older macOS: `launchctl load ~/Library/LaunchAgents/com.robinletim.spotify-commute.plist`)
+
+   To remove: `launchctl bootout gui/$(id -u)/com.robinletim.spotify-commute`
+
+   Logs land at `/tmp/spotify-commute.log` and `.err`.
+
+### Linux (cron)
+
+Edit the paths and client ID in `deploy/crontab.txt`, then install with:
+
+```bash
+(crontab -l 2>/dev/null; echo "45 7 * * 1-5 cd /path/to/spotify-morning-commute && SPOTIFY_CLIENT_ID=your_client_id /usr/bin/python3 -m spotify_commute >> $HOME/.spotify-commute/cron.log 2>&1") | crontab -
+```
+
+cron doesn't source your shell profile, so the client ID and any `python3`
+PATH issues need to be explicit in the crontab line itself, as above.
+
+## Notes on how it queues
+
+`POST /v1/me/player/queue` doesn't guarantee ordering when calls are mixed
+with other Player endpoints, so the two queue calls are sent back-to-back
+with a short sleep between them (NPR first, second show next), and playback
+of the playlist is started only after both queue calls have completed —
+never interleaved with them.
+
+## Security
+
+- No client secret exists for this app type (PKCE) — don't add one.
+- `token.json` and `queue_log.jsonl` are written to `~/.spotify-commute/`,
+  outside this repo. `.gitignore` also excludes them by name/pattern in
+  case `SPOTIFY_COMMUTE_HOME` is ever pointed at a path inside the checkout.
+- To revoke access entirely, remove the app under your Spotify account's
+  [connected apps](https://www.spotify.com/account/apps/) and delete
+  `~/.spotify-commute/token.json`.

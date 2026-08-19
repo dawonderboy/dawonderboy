@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.robinletim.spotify-commute</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>/usr/bin/python3</string>
+        <string>-m</string>
+        <string>spotify_commute</string>
+    </array>
+
+    <!-- EDIT ME: absolute path to your spotify-morning-commute checkout -->
+    <key>WorkingDirectory</key>
+    <string>/Users/YOUR_USERNAME/path/to/spotify-morning-commute</string>
+
+    <key>EnvironmentVariables</key>
+    <dict>
+        <!-- EDIT ME: from the Spotify developer dashboard -->
+        <key>SPOTIFY_CLIENT_ID</key>
+        <string>YOUR_SPOTIFY_CLIENT_ID</string>
+        <key>PATH</key>
+        <string>/usr/bin:/bin:/usr/local/bin</string>
+    </dict>
+
+    <!-- Mon-Fri at 7:45am local time. The script itself also checks the
+         weekday and exits quietly on weekends, so this only needs to
+         avoid Sat/Sun as a courtesy against needless wakeups. -->
+    <key>StartCalendarInterval</key>
+    <array>
+        <dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>7</integer><key>Minute</key><integer>45</integer></dict>
+        <dict><key>Weekday</key><integer>2</integer><key>Hour</key><integer>7</integer><key>Minute</key><integer>45</integer></dict>
+        <dict><key>Weekday</key><integer>3</integer><key>Hour</key><integer>7</integer><key>Minute</key><integer>45</integer></dict>
+        <dict><key>Weekday</key><integer>4</integer><key>Hour</key><integer>7</integer><key>Minute</key><integer>45</integer></dict>
+        <dict><key>Weekday</key><integer>5</integer><key>Hour</key><integer>7</integer><key>Minute</key><integer>45</integer></dict>
+    </array>
+
+    <key>StandardOutPath</key>
+    <string>/tmp/spotify-commute.log</string>
+    <key>StandardErrorPath</key>
+    <string>/tmp/spotify-commute.err</string>
+</dict>
+</plist>

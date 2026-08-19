@@ -1,0 +1,13 @@
+# Token and queue log should never live in the repo. They're written to
+# ~/.spotify-commute by default, but these patterns guard against someone
+# pointing SPOTIFY_COMMUTE_HOME at a path inside the checkout.
+token.json
+*.token.json
+queue_log.jsonl
+.spotify-commute/
+.env
+
+__pycache__/
+*.pyc
+.venv/
+venv/
