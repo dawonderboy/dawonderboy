@@ -5,9 +5,11 @@
     <key>Label</key>
     <string>com.robinletim.spotify-commute</string>
 
+    <!-- Must be the venv's interpreter, not /usr/bin/python3: `requests` is
+         installed into .venv and the system python can't see it. -->
     <key>ProgramArguments</key>
     <array>
-        <string>/usr/bin/python3</string>
+        <string>/Users/YOUR_USERNAME/path/to/spotify-morning-commute/.venv/bin/python3</string>
         <string>-m</string>
         <string>spotify_commute</string>
     </array>

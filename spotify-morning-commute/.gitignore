@@ -2,6 +2,7 @@
 # ~/.spotify-commute by default, but these patterns guard against someone
 # pointing SPOTIFY_COMMUTE_HOME at a path inside the checkout.
 token.json
+token.json.tmp
 *.token.json
 queue_log.jsonl
 .spotify-commute/

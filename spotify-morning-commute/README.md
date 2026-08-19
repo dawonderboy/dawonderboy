@@ -73,9 +73,12 @@ want to confirm what went out.
   the app, let it show something (even paused), then re-run. Use
   `--show-devices` to see what Spotify currently sees.
 
-Everything else (network errors, unresolvable show names, empty episode
-lists) surfaces as a plain `Spotify API error: ...` message and a non-zero
-exit code.
+Everything else surfaces as a plain message and a non-zero exit code, never
+a traceback: network failures and unresolvable show names print
+`Spotify API error: ...`, and authorization problems (expired or revoked
+refresh token, a busy redirect port, an abandoned browser approval) print
+`Authorization problem: ...`. A revoked refresh token re-opens the browser
+for consent automatically rather than failing.
 
 ## Scheduling
 
@@ -87,8 +90,10 @@ wakeup.
 ### macOS (launchd)
 
 1. Edit `deploy/com.robinletim.spotify-commute.plist`: set
-   `WorkingDirectory` to your checkout path and `SPOTIFY_CLIENT_ID` to your
-   real client ID.
+   `WorkingDirectory` to your checkout path, the `ProgramArguments`
+   interpreter to that same path's `.venv/bin/python3`, and
+   `SPOTIFY_CLIENT_ID` to your real client ID. The venv interpreter matters
+   — `/usr/bin/python3` can't see the `requests` you installed into `.venv`.
 2. Copy it and load it:
 
    ```bash
@@ -107,19 +112,34 @@ wakeup.
 Edit the paths and client ID in `deploy/crontab.txt`, then install with:
 
 ```bash
-(crontab -l 2>/dev/null; echo "45 7 * * 1-5 cd /path/to/spotify-morning-commute && SPOTIFY_CLIENT_ID=your_client_id /usr/bin/python3 -m spotify_commute >> $HOME/.spotify-commute/cron.log 2>&1") | crontab -
+(crontab -l 2>/dev/null; echo "45 7 * * 1-5 cd /path/to/spotify-morning-commute && SPOTIFY_CLIENT_ID=your_client_id /path/to/spotify-morning-commute/.venv/bin/python3 -m spotify_commute >> $HOME/.spotify-commute/cron.log 2>&1") | crontab -
 ```
 
-cron doesn't source your shell profile, so the client ID and any `python3`
-PATH issues need to be explicit in the crontab line itself, as above.
+cron doesn't source your shell profile, so the client ID and the full
+interpreter path have to be explicit in the crontab line itself, as above.
+Use `.venv/bin/python3`, not `/usr/bin/python3` — the system python can't
+see the `requests` installed into your venv.
 
 ## Notes on how it queues
 
-`POST /v1/me/player/queue` doesn't guarantee ordering when calls are mixed
-with other Player endpoints, so the two queue calls are sent back-to-back
-with a short sleep between them (NPR first, second show next), and playback
-of the playlist is started only after both queue calls have completed —
-never interleaved with them.
+The call order is deliberate and is *not* the obvious one:
+
+1. `PUT /v1/me/player/play` with the playlist `context_uri`
+2. `POST /v1/me/player/queue` — NPR episode
+3. `POST /v1/me/player/queue` — second show episode
+4. `POST /v1/me/player/next`
+
+The playlist has to start *first*. Starting a playback context discards
+whatever is sitting in the user queue, so queueing the news and then
+starting the playlist would throw the news away and drop you straight into
+music. Instead the context is established, the two episodes are queued on
+top of it, and a single skip drops playback into the queue. Net result:
+NPR → second show → the playlist keeps going.
+
+`POST /v1/me/player/queue` also doesn't guarantee ordering when mixed with
+other Player endpoints, so the calls are spaced with a short sleep, and
+every URI sent is written to the queue log — there's no API to read the
+queue back and confirm.
 
 ## Security
 

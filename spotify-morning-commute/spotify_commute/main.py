@@ -68,18 +68,27 @@ def run(argv=None) -> int:
         second_episode = client.newest_episode(second_show)
 
         print(f"Today is {today.strftime('%A')}: {config.NPR_SHOW_NAME} -> {second_show_name}")
-        print(f"  1. queue {npr_episode.name} ({npr_episode.uri}) released {npr_episode.release_date}")
-        print(f"  2. queue {second_episode.name} ({second_episode.uri}) released {second_episode.release_date}")
-        print(f"  3. play  {config.MORNING_PLAYLIST_URI}")
+        print(f"  1. play  {config.MORNING_PLAYLIST_URI} (establishes the follow-on context)")
+        print(f"  2. queue {npr_episode.name} ({npr_episode.uri}) released {npr_episode.release_date}")
+        print(f"  3. queue {second_episode.name} ({second_episode.uri}) released {second_episode.release_date}")
+        print("  4. next  (skip into the queue so the news plays first)")
 
         if args.dry_run:
             print("Dry run: nothing was queued or played.")
             return 0
 
-        # Sequenced deliberately with a pause between queue calls: Spotify
-        # doesn't guarantee ordering when queue calls interleave with other
-        # Player endpoints, and there's no API to read the queue back to
-        # verify it, so we log every URI we send instead.
+        # Order matters and is not the obvious one. Starting a context
+        # DISCARDS whatever is in the user queue, so the playlist has to be
+        # started first; the two episodes are then queued on top of it and a
+        # single skip drops us into them. Net result: NPR -> second show ->
+        # playlist. Spotify doesn't guarantee ordering when queue calls are
+        # interleaved with other Player endpoints, so each call is spaced out
+        # and every URI we send is logged -- there's no API to read the queue
+        # back and verify.
+        client.start_playback(config.MORNING_PLAYLIST_URI)
+        print(f"Playback context established: {config.MORNING_PLAYLIST_URI}")
+        time.sleep(config.QUEUE_SLEEP_SECONDS)
+
         client.queue(npr_episode.uri)
         _log_queued(npr_episode.uri, npr_episode.name)
         time.sleep(config.QUEUE_SLEEP_SECONDS)
@@ -88,8 +97,8 @@ def run(argv=None) -> int:
         _log_queued(second_episode.uri, second_episode.name)
         time.sleep(config.QUEUE_SLEEP_SECONDS)
 
-        client.start_playback(config.MORNING_PLAYLIST_URI)
-        print(f"Started playback context: {config.MORNING_PLAYLIST_URI}")
+        client.next_track()
+        print("Skipped into the queue: news first, then the playlist continues.")
         return 0
 
     except PremiumRequiredError:

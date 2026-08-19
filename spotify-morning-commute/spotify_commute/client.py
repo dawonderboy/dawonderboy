@@ -6,6 +6,7 @@ Verified against the current Web API reference before writing this:
 - GET  /v1/me/player/devices                        -- open to newly created apps
 - POST /v1/me/player/queue                          -- Premium required; no read/clear API
 - PUT  /v1/me/player/play                           -- Premium required
+- POST /v1/me/player/next                           -- Premium required
 None of these are in Spotify's Nov 2024 restricted set (that list covers
 Recommendations, Audio Features/Analysis, Related Artists, 30s previews,
 and editorial/featured playlists -- not this surface).
@@ -54,14 +55,19 @@ class SpotifyClient:
 
     def _request(self, method: str, path: str, *, params=None, json_body=None, retry_on_401=True):
         token = self._tokens.get_access_token()
-        resp = self._session.request(
-            method,
-            f"{config.API_BASE}{path}",
-            headers={"Authorization": f"Bearer {token}"},
-            params=params,
-            json=json_body,
-            timeout=config.REQUEST_TIMEOUT,
-        )
+        try:
+            resp = self._session.request(
+                method,
+                f"{config.API_BASE}{path}",
+                headers={"Authorization": f"Bearer {token}"},
+                params=params,
+                json=json_body,
+                timeout=config.REQUEST_TIMEOUT,
+            )
+        except requests.RequestException as e:
+            # No network at 7:45am is a normal morning, not a crash.
+            raise SpotifyAPIError(f"Could not reach the Spotify API: {e}") from e
+
         if resp.status_code == 401 and retry_on_401:
             self._tokens.refresh()
             return self._request(method, path, params=params, json_body=json_body, retry_on_401=False)
@@ -89,7 +95,8 @@ class SpotifyClient:
         # No market param: with a user access token Spotify infers the
         # market from the account, which is more correct than hardcoding one.
         resp = self._request("GET", "/search", params={"q": name, "type": "show", "limit": 5})
-        items = resp.json().get("shows", {}).get("items", [])
+        # Market-restricted results come back as nulls; drop them before indexing.
+        items = [s for s in resp.json().get("shows", {}).get("items", []) if s]
         if not items:
             raise SpotifyAPIError(f"No Spotify show found for {name!r}")
         for item in items:
@@ -99,12 +106,14 @@ class SpotifyClient:
         return Show(id=best["id"], name=best["name"])
 
     def newest_episode(self, show: Show) -> Episode:
-        # Don't trust list order to already be newest-first; pick the max
-        # release_date out of the most recent page instead.
         resp = self._request("GET", f"/shows/{show.id}/episodes", params={"limit": 10, "offset": 0})
         items = [e for e in resp.json().get("items", []) if e]
         if not items:
             raise SpotifyAPIError(f"{show.name!r} has no episodes")
+        # release_date is date-only, so an hourly show like NPR News Now ties
+        # across the whole page. max() keeps the first maximal element, which
+        # falls back to Spotify's newest-first page order to break those ties
+        # -- that fallback is the intent, not an accident.
         newest = max(items, key=lambda e: e.get("release_date", ""))
         return Episode(uri=newest["uri"], name=newest["name"], release_date=newest.get("release_date", ""))
 
@@ -120,3 +129,7 @@ class SpotifyClient:
     def start_playback(self, context_uri: str, device_id: str | None = None) -> None:
         params = {"device_id": device_id} if device_id else None
         self._request("PUT", "/me/player/play", params=params, json_body={"context_uri": context_uri})
+
+    def next_track(self, device_id: str | None = None) -> None:
+        params = {"device_id": device_id} if device_id else None
+        self._request("POST", "/me/player/next", params=params)
