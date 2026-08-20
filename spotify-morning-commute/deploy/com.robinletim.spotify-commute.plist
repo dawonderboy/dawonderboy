@@ -23,6 +23,13 @@
         <!-- EDIT ME: from the Spotify developer dashboard -->
         <key>SPOTIFY_CLIENT_ID</key>
         <string>YOUR_SPOTIFY_CLIENT_ID</string>
+
+        <!-- Optional but recommended for an unattended run: target a device
+             by ID or name (see the show-devices flag) so the job doesn't
+             depend on Spotify having an "active" device at 7:45am. Device
+             IDs can change across reinstalls; a name is more stable. -->
+        <key>SPOTIFY_DEVICE</key>
+        <string>YOUR_DEVICE_NAME_OR_ID</string>
         <key>PATH</key>
         <string>/usr/bin:/bin:/usr/local/bin</string>
     </dict>

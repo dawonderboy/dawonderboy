@@ -17,6 +17,12 @@ QUEUE_LOG_PATH = CONFIG_DIR / "queue_log.jsonl"
 MORNING_PLAYLIST_URI = "spotify:playlist:6qV72DoxdNxFkNdt1doml1"
 NPR_SHOW_NAME = "NPR News Now"
 
+# Optional target device (ID or name). The --device flag overrides this.
+# Set it in the launchd plist / crontab so the scheduled run can wake a
+# specific speaker or phone instead of depending on whatever Spotify
+# happens to consider active at 7:45am.
+DEFAULT_DEVICE = os.environ.get("SPOTIFY_DEVICE", "")
+
 # weekday(): Monday=0 ... Sunday=6. Weekends are absent -> exit quietly.
 SECOND_SHOW_BY_WEEKDAY = {
     0: "What A Day",   # Monday

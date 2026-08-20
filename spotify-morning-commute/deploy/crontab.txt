@@ -6,7 +6,12 @@
 # doesn't source your shell profile, so SPOTIFY_CLIENT_ID has to be set
 # inline here.
 
-45 7 * * 1-5 cd /path/to/spotify-morning-commute && SPOTIFY_CLIENT_ID=your_client_id /path/to/spotify-morning-commute/.venv/bin/python3 -m spotify_commute >> $HOME/.spotify-commute/cron.log 2>&1
+45 7 * * 1-5 cd /path/to/spotify-morning-commute && SPOTIFY_CLIENT_ID=your_client_id SPOTIFY_DEVICE="Your Phone" /path/to/spotify-morning-commute/.venv/bin/python3 -m spotify_commute >> $HOME/.spotify-commute/cron.log 2>&1
+
+# SPOTIFY_DEVICE is optional but recommended for an unattended run: it targets
+# a device by ID or name (see `--show-devices`) so the job doesn't depend on
+# Spotify having an "active" device at 7:45am. Drop it to use whatever is
+# active. Device IDs can change across reinstalls; a name is more stable.
 
 # One-liner to install (appends to your existing crontab, doesn't clobber it):
-# (crontab -l 2>/dev/null; echo "45 7 * * 1-5 cd /path/to/spotify-morning-commute && SPOTIFY_CLIENT_ID=your_client_id /path/to/spotify-morning-commute/.venv/bin/python3 -m spotify_commute >> $HOME/.spotify-commute/cron.log 2>&1") | crontab -
+# (crontab -l 2>/dev/null; echo "45 7 * * 1-5 cd /path/to/spotify-morning-commute && SPOTIFY_CLIENT_ID=your_client_id SPOTIFY_DEVICE=\"Your Phone\" /path/to/spotify-morning-commute/.venv/bin/python3 -m spotify_commute >> $HOME/.spotify-commute/cron.log 2>&1") | crontab -

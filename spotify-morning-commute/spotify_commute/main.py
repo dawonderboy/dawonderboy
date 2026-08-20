@@ -25,7 +25,9 @@ def _print_device_help() -> None:
     print(
         "No active Spotify device. Open Spotify on your phone (or any "
         "device) so it registers as active, then run this again.\n"
-        "Tip: --show-devices lists what Spotify currently sees."
+        "Tip: --show-devices lists what Spotify currently sees, and "
+        "--device <id-or-name> (or $SPOTIFY_DEVICE) targets one directly, "
+        "which usually avoids this."
     )
 
 
@@ -38,6 +40,11 @@ def run(argv=None) -> int:
     parser.add_argument(
         "--show-devices", action="store_true",
         help="List available Spotify Connect devices and their IDs, then exit.",
+    )
+    parser.add_argument(
+        "--device", default=config.DEFAULT_DEVICE, metavar="ID_OR_NAME",
+        help="Target a specific device by ID or name instead of whatever Spotify "
+             "considers active. Defaults to $SPOTIFY_DEVICE.",
     )
     args = parser.parse_args(argv)
 
@@ -61,6 +68,11 @@ def run(argv=None) -> int:
             print(str(weekend))
             return 0
 
+        # Resolve before the show lookups so a bad --device fails fast.
+        device_id = client.resolve_device(args.device) if args.device else None
+        if device_id:
+            print(f"Targeting device: {args.device} ({device_id})")
+
         npr_show = client.find_show(config.NPR_SHOW_NAME)
         npr_episode = client.newest_episode(npr_show)
 
@@ -68,7 +80,8 @@ def run(argv=None) -> int:
         second_episode = client.newest_episode(second_show)
 
         print(f"Today is {today.strftime('%A')}: {config.NPR_SHOW_NAME} -> {second_show_name}")
-        print(f"  1. play  {config.MORNING_PLAYLIST_URI} (establishes the follow-on context)")
+        target = f" on {device_id}" if device_id else " on the active device"
+        print(f"  1. play  {config.MORNING_PLAYLIST_URI}{target} (establishes the follow-on context)")
         print(f"  2. queue {npr_episode.name} ({npr_episode.uri}) released {npr_episode.release_date}")
         print(f"  3. queue {second_episode.name} ({second_episode.uri}) released {second_episode.release_date}")
         print("  4. next  (skip into the queue so the news plays first)")
@@ -85,19 +98,19 @@ def run(argv=None) -> int:
         # interleaved with other Player endpoints, so each call is spaced out
         # and every URI we send is logged -- there's no API to read the queue
         # back and verify.
-        client.start_playback(config.MORNING_PLAYLIST_URI)
+        client.start_playback(config.MORNING_PLAYLIST_URI, device_id=device_id)
         print(f"Playback context established: {config.MORNING_PLAYLIST_URI}")
         time.sleep(config.QUEUE_SLEEP_SECONDS)
 
-        client.queue(npr_episode.uri)
+        client.queue(npr_episode.uri, device_id=device_id)
         _log_queued(npr_episode.uri, npr_episode.name)
         time.sleep(config.QUEUE_SLEEP_SECONDS)
 
-        client.queue(second_episode.uri)
+        client.queue(second_episode.uri, device_id=device_id)
         _log_queued(second_episode.uri, second_episode.name)
         time.sleep(config.QUEUE_SLEEP_SECONDS)
 
-        client.next_track()
+        client.next_track(device_id=device_id)
         print("Skipped into the queue: news first, then the playlist continues.")
         return 0
 

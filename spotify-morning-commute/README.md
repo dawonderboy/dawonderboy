@@ -50,10 +50,28 @@ revoke access or delete that file.
 ## Usage
 
 ```bash
-python3 -m spotify_commute               # queue + play, for real
-python3 -m spotify_commute --dry-run     # resolve episodes, print the plan, queue nothing
-python3 -m spotify_commute --show-devices  # list Spotify Connect devices and their IDs
+python3 -m spotify_commute                      # queue + play, for real
+python3 -m spotify_commute --dry-run            # resolve episodes, print the plan, queue nothing
+python3 -m spotify_commute --show-devices       # list Spotify Connect devices and their IDs
+python3 -m spotify_commute --device "My Phone"  # target one device explicitly
 ```
+
+### Targeting a device
+
+By default the tool acts on whatever Spotify currently considers the
+*active* device, which is the usual cause of `404 NO_ACTIVE_DEVICE` — a
+phone that hasn't played anything since last night often doesn't count.
+
+`--device` takes either a device ID or a device name (case-insensitive)
+from `--show-devices` and passes it to the playback calls, which *transfers*
+playback to that device rather than requiring it to already be active.
+`$SPOTIFY_DEVICE` sets the same thing, which is what the scheduled run
+should use since there's nowhere to type a flag; `--device` overrides it.
+
+A name is generally the better choice — device IDs change when Spotify is
+reinstalled, names usually don't. If the name matches more than one device,
+or matches none, the tool prints the full device list and exits rather than
+guessing.
 
 Every URI actually queued is appended to `~/.spotify-commute/queue_log.jsonl`
 (one JSON object per line: timestamp, uri, name). There's no Spotify API to
@@ -71,7 +89,10 @@ want to confirm what went out.
   this again."* Spotify Connect needs a device that's already playing or
   recently active; a cold app on a locked phone often isn't enough. Open
   the app, let it show something (even paused), then re-run. Use
-  `--show-devices` to see what Spotify currently sees.
+  `--show-devices` to see what Spotify currently sees, and `--device` (or
+  `$SPOTIFY_DEVICE`) to target one directly — that transfers playback to it
+  and usually sidesteps this error entirely, which is why the scheduled
+  configs set it.
 
 Everything else surfaces as a plain message and a non-zero exit code, never
 a traceback: network failures and unresolvable show names print
@@ -91,9 +112,11 @@ wakeup.
 
 1. Edit `deploy/com.robinletim.spotify-commute.plist`: set
    `WorkingDirectory` to your checkout path, the `ProgramArguments`
-   interpreter to that same path's `.venv/bin/python3`, and
-   `SPOTIFY_CLIENT_ID` to your real client ID. The venv interpreter matters
-   — `/usr/bin/python3` can't see the `requests` you installed into `.venv`.
+   interpreter to that same path's `.venv/bin/python3`, `SPOTIFY_CLIENT_ID`
+   to your real client ID, and `SPOTIFY_DEVICE` to the device you want it to
+   wake (or delete that key to use whatever is active). The venv interpreter
+   matters — `/usr/bin/python3` can't see the `requests` you installed into
+   `.venv`.
 2. Copy it and load it:
 
    ```bash

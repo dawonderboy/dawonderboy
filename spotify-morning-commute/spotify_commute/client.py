@@ -120,6 +120,37 @@ class SpotifyClient:
     def devices(self) -> list:
         return self._request("GET", "/me/player/devices").json().get("devices", [])
 
+    def resolve_device(self, wanted: str) -> str:
+        """Turn a device ID or name into a device ID.
+
+        Passing an explicit device_id to /me/player/play transfers playback
+        to it, which is what makes an unattended run survive Spotify having
+        no 'active' device at 7:45am.
+        """
+        available = self.devices()
+        if not available:
+            raise SpotifyAPIError(
+                "Spotify reports no available devices, so --device has nothing to "
+                "match. Open Spotify on the target device first."
+            )
+
+        for d in available:
+            if d["id"] == wanted:
+                return d["id"]
+
+        matches = [d for d in available if d["name"].strip().lower() == wanted.strip().lower()]
+        if len(matches) == 1:
+            return matches[0]["id"]
+        if len(matches) > 1:
+            ids = ", ".join(m["id"] for m in matches)
+            raise SpotifyAPIError(
+                f"{wanted!r} matches {len(matches)} devices by name ({ids}). "
+                f"Use the device ID instead."
+            )
+
+        listing = "\n".join(f"  {d['id']}  {d['name']}  [{d['type']}]" for d in available)
+        raise SpotifyAPIError(f"No device matching {wanted!r}. Available:\n{listing}")
+
     def queue(self, uri: str, device_id: str | None = None) -> None:
         params = {"uri": uri}
         if device_id:
